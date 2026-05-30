@@ -625,7 +625,8 @@ import {
   FiMapPin,
   FiCalendar,
   FiDollarSign,
-  FiImage
+  FiImage,
+  FiFileText,
 } from 'react-icons/fi';
 import { FaCamera, FaRupeeSign, FaBed, FaBath, FaCar, FaCouch } from 'react-icons/fa';
 

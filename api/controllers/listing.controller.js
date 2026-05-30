@@ -431,3 +431,57 @@ export const setAccuracyScore = async (req, res, next) => {
     res.status(200).json({ _id: updated._id, accuracyScore: updated.accuracyScore });
   } catch (error) { next(error); }
 };
+
+// ── AI-assisted price suggestion ──────────────────────────────────────────────
+// POST /api/listing/suggest-price
+// Body: { subType, bedrooms, bathrooms, budgetCategory, nearGanga, nearTemple,
+//         pureVegetarian, furnished, distanceFromGhat, type }
+export const suggestPrice = async (req, res, next) => {
+  try {
+    const {
+      subType = 'apartment', bedrooms = 1, bathrooms = 1,
+      budgetCategory = 'mid', nearGanga = false, nearTemple = false,
+      pureVegetarian = false, furnished = false,
+      distanceFromGhat = null, type = 'rent',
+    } = req.body;
+
+    /* ── Step 1: pull comparable listings from DB ────────────────────────── */
+    const filter = { availabilityStatus: { $ne: 'booked' }, type };
+    if (subType)         filter.subType         = subType;
+    if (budgetCategory)  filter.budgetCategory   = budgetCategory;
+
+    const comps = await Listing.find(filter)
+      .select('regularPrice pricePerNight bedrooms bathrooms nearGanga nearTemple distanceFromGhat subType accuracyScore')
+      .sort({ accuracyScore: -1 })
+      .limit(15);
+
+    /* ── Step 2: weighted median of comp prices ─────────────────────────── */
+    const prices = comps.map(c => c.regularPrice).filter(Boolean).sort((a, b) => a - b);
+    const median = prices.length
+      ? prices[Math.floor(prices.length / 2)]
+      : (budgetCategory === 'budget' ? 800 : budgetCategory === 'premium' ? 5000 : 2000);
+
+    /* ── Step 3: adjust for amenity premiums ─────────────────────────────── */
+    let suggested = median;
+    if (nearGanga)       suggested *= 1.15;
+    if (nearTemple)      suggested *= 1.08;
+    if (pureVegetarian)  suggested *= 1.05;
+    if (furnished)       suggested *= 1.10;
+    if (bedrooms > 1)    suggested *= (1 + (bedrooms - 1) * 0.12);
+    if (distanceFromGhat !== null && distanceFromGhat <= 0.5) suggested *= 1.12;
+
+    suggested = Math.round(suggested / 50) * 50; // round to nearest ₹50
+
+    const weeklyDiscount  = type === 'rent' ? 10 : 5;
+    const monthlyDiscount = type === 'rent' ? 22 : 12;
+
+    res.status(200).json({
+      suggestedRegularPrice: suggested,
+      suggestedPricePerNight: Math.round(suggested / 30 / 10) * 10,
+      weeklyDiscount,
+      monthlyDiscount,
+      basedOnComps: comps.length,
+      explanation: `Based on ${comps.length} comparable ${subType} listing(s) in the ${budgetCategory} category. Amenity premiums applied for: ${[nearGanga && 'Ganga proximity', nearTemple && 'temple proximity', pureVegetarian && 'pure veg', furnished && 'furnished'].filter(Boolean).join(', ') || 'none'}.`,
+    });
+  } catch (error) { next(error); }
+};

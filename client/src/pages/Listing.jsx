@@ -452,7 +452,7 @@
 
 
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import SwiperCore from 'swiper';
 import { useSelector } from 'react-redux';
@@ -463,15 +463,18 @@ import {
   FaBath, FaBed, FaChair, FaMapMarkerAlt, FaParking, FaShare,
   FaHeart, FaRegHeart, FaShieldAlt, FaCheckCircle, FaPhone,
   FaEnvelope, FaWhatsapp, FaLeaf, FaWater, FaBus, FaShip, FaBiking, FaCar, FaUtensils,
+  FaStar, FaRegStar, FaStarHalfAlt,
 } from 'react-icons/fa';
 import { MdVerified } from 'react-icons/md';
 import {
   FiHome, FiMapPin, FiChevronLeft, FiChevronRight,
   FiClock, FiAward, FiDownload, FiWifi, FiUsers, FiAlertTriangle,
+  FiFileText, FiTrash2, FiEdit2,
 } from 'react-icons/fi';
 import { motion, AnimatePresence } from 'framer-motion';
 import Contact from '../components/Contact';
 import KumbhCountdown from '../components/KumbhCountdown';
+import Chatbot from '../components/Chatbot';
 
 const SUB_TYPE_LABEL = {
   dharamshala: '🛕 Dharamshala', gupta: '🏘️ Gupta', tent: '⛺ Tent / Temporary',
@@ -497,6 +500,14 @@ export default function Listing() {
   const [offlineDone, setOffDone]   = useState(false);
   const [downloading, setDl]        = useState(false);
 
+  // ── Ratings state ──────────────────────────────────────────────────────────
+  const [ratingsData, setRatingsData]   = useState({ ratings: [], average: 0, count: 0 });
+  const [ratingForm, setRatingForm]     = useState({ rating: 5, comment: '', cleanliness: '', location: '', valueForMoney: '' });
+  const [ratingLoading, setRatLoading]  = useState(false);
+  const [ratingError, setRatError]      = useState('');
+  const [ratingSuccess, setRatSuccess]  = useState('');
+  const [showRatingForm, setShowRF]     = useState(false);
+
   const params = useParams();
   const { currentUser } = useSelector((s) => s.user);
 
@@ -512,6 +523,53 @@ export default function Listing() {
     })();
     window.scrollTo(0, 0);
   }, [params.listingId]);
+
+  // Fetch ratings whenever listingId changes
+  useEffect(() => {
+    fetchRatings();
+  }, [params.listingId]);
+
+  const fetchRatings = async () => {
+    try {
+      const res = await fetch(`/api/rating/${params.listingId}`);
+      const data = await res.json();
+      if (!data.message) setRatingsData(data);
+    } catch { /* non-critical */ }
+  };
+
+  const handleSubmitRating = async (e) => {
+    e.preventDefault();
+    if (!currentUser) return setRatError('Please sign in to leave a review.');
+    setRatLoading(true); setRatError(''); setRatSuccess('');
+    try {
+      const res = await fetch(`/api/rating/${params.listingId}`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({
+          rating:        ratingForm.rating,
+          comment:       ratingForm.comment,
+          cleanliness:   ratingForm.cleanliness   || undefined,
+          location:      ratingForm.location      || undefined,
+          valueForMoney: ratingForm.valueForMoney || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setRatError(data.message || 'Failed to submit review'); return; }
+      setRatSuccess('Review submitted! Thank you.');
+      setShowRF(false);
+      setRatingForm({ rating: 5, comment: '', cleanliness: '', location: '', valueForMoney: '' });
+      fetchRatings();
+    } catch { setRatError('Something went wrong. Please try again.'); }
+    finally  { setRatLoading(false); }
+  };
+
+  const handleDeleteRating = async (listingId) => {
+    if (!window.confirm('Delete your review?')) return;
+    try {
+      await fetch(`/api/rating/${listingId}`, { method: 'DELETE' });
+      fetchRatings();
+    } catch { /* ignore */ }
+  };
 
   const handleOfflineDownload = async () => {
     setDl(true);
@@ -838,6 +896,22 @@ export default function Listing() {
                 </div>
               </div>
 
+              {/* Property Documentation link — owner only */}
+              {currentUser && listing.userRef === currentUser._id && (
+                <Link
+                  to={`/property-docs/${listing._id}`}
+                  className="flex items-center gap-3 bg-white rounded-2xl shadow-xl p-5 hover:shadow-2xl transition-shadow group"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-orange-100 flex items-center justify-center flex-shrink-0 group-hover:bg-orange-200 transition">
+                    <FiFileText className="text-orange-500 text-lg" />
+                  </div>
+                  <div>
+                    <p className="font-semibold text-gray-800 text-sm">Property Documentation</p>
+                    <p className="text-xs text-gray-500 mt-0.5">View / print / download official docs</p>
+                  </div>
+                </Link>
+              )}
+
               {/* Offline Download */}
               <div className="bg-white rounded-2xl shadow-xl p-6">
                 <h3 className="text-lg font-semibold text-gray-800 mb-2 flex items-center gap-2">
@@ -878,7 +952,189 @@ export default function Listing() {
             </div>
           </motion.div>
         </div>
+
+        {/* ── RATINGS & REVIEWS ──────────────────────────────────────────────── */}
+        <div className="mt-12">
+          <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
+            <div>
+              <h2 className="text-2xl font-bold text-gray-800">Guest Reviews</h2>
+              {ratingsData.count > 0 && (
+                <div className="flex items-center gap-2 mt-1">
+                  <span className="text-3xl font-bold text-orange-500">{ratingsData.average}</span>
+                  <div className="flex text-yellow-400 text-lg">
+                    {[1,2,3,4,5].map(s => (
+                      s <= Math.round(ratingsData.average)
+                        ? <FaStar key={s} />
+                        : s - 0.5 <= ratingsData.average
+                          ? <FaStarHalfAlt key={s} />
+                          : <FaRegStar key={s} />
+                    ))}
+                  </div>
+                  <span className="text-gray-500 text-sm">({ratingsData.count} review{ratingsData.count !== 1 ? 's' : ''})</span>
+                </div>
+              )}
+            </div>
+            {currentUser && listing.userRef !== currentUser._id && (
+              <button
+                onClick={() => setShowRF(p => !p)}
+                className="flex items-center gap-2 px-5 py-2.5 bg-orange-500 text-white rounded-xl font-semibold hover:bg-orange-600 transition"
+              >
+                <FiEdit2 /> {showRatingForm ? 'Cancel' : 'Write a Review'}
+              </button>
+            )}
+          </div>
+
+          {/* Sub-score averages */}
+          {ratingsData.count > 0 && (ratingsData.cleanliness || ratingsData.location || ratingsData.valueForMoney) && (
+            <div className="grid grid-cols-3 gap-4 mb-8">
+              {[
+                { label: 'Cleanliness',    val: ratingsData.cleanliness },
+                { label: 'Location',       val: ratingsData.location },
+                { label: 'Value for Money',val: ratingsData.valueForMoney },
+              ].map(({ label, val }) => val && (
+                <div key={label} className="bg-white rounded-xl shadow p-4 text-center border border-gray-100">
+                  <div className="text-xl font-bold text-orange-500">{val}</div>
+                  <div className="text-yellow-400 text-sm">{'★'.repeat(Math.round(val))}{'☆'.repeat(5 - Math.round(val))}</div>
+                  <div className="text-xs text-gray-500 mt-1">{label}</div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Review form */}
+          <AnimatePresence>
+            {showRatingForm && (
+              <motion.form
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                onSubmit={handleSubmitRating}
+                className="bg-white rounded-2xl shadow-xl p-6 mb-8 border border-orange-100"
+              >
+                <h3 className="text-lg font-bold text-gray-800 mb-5">Your Review</h3>
+
+                {/* Star picker */}
+                <div className="mb-5">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Overall Rating *</label>
+                  <div className="flex gap-2">
+                    {[1,2,3,4,5].map(s => (
+                      <button
+                        key={s} type="button"
+                        onClick={() => setRatingForm(p => ({ ...p, rating: s }))}
+                        className="text-3xl transition-transform hover:scale-110"
+                      >
+                        {s <= ratingForm.rating ? <FaStar className="text-yellow-400" /> : <FaRegStar className="text-gray-300" />}
+                      </button>
+                    ))}
+                    <span className="ml-2 text-gray-500 text-sm self-center">{ratingForm.rating}/5</span>
+                  </div>
+                </div>
+
+                {/* Sub-scores */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+                  {[
+                    { key: 'cleanliness',   label: 'Cleanliness' },
+                    { key: 'location',      label: 'Location' },
+                    { key: 'valueForMoney', label: 'Value for Money' },
+                  ].map(({ key, label }) => (
+                    <div key={key}>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">{label} <span className="text-gray-400">(optional)</span></label>
+                      <div className="flex gap-1">
+                        {[1,2,3,4,5].map(s => (
+                          <button
+                            key={s} type="button"
+                            onClick={() => setRatingForm(p => ({ ...p, [key]: s }))}
+                            className="text-lg transition-transform hover:scale-110"
+                          >
+                            {s <= ratingForm[key] ? <FaStar className="text-yellow-300" /> : <FaRegStar className="text-gray-200" />}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Comment */}
+                <div className="mb-5">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Your Comment * <span className="text-gray-400 text-xs">(min 10 chars)</span></label>
+                  <textarea
+                    required minLength={10} maxLength={600} rows={4}
+                    value={ratingForm.comment}
+                    onChange={e => setRatingForm(p => ({ ...p, comment: e.target.value }))}
+                    placeholder="Share your experience with this property…"
+                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 focus:outline-none focus:ring-2 focus:ring-orange-400 resize-none text-sm"
+                  />
+                  <div className="text-right text-xs text-gray-400 mt-1">{ratingForm.comment.length}/600</div>
+                </div>
+
+                {ratingError   && <p className="text-red-600 text-sm mb-3 flex items-center gap-1"><FiAlertTriangle />{ratingError}</p>}
+                {ratingSuccess && <p className="text-green-600 text-sm mb-3 flex items-center gap-1"><FiAward />{ratingSuccess}</p>}
+
+                <button
+                  type="submit" disabled={ratingLoading}
+                  className="w-full bg-gradient-to-r from-orange-500 to-orange-600 text-white py-3 rounded-xl font-semibold hover:from-orange-600 hover:to-orange-700 transition disabled:opacity-50 flex items-center justify-center gap-2"
+                >
+                  {ratingLoading ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />Submitting…</> : '⭐ Submit Review'}
+                </button>
+              </motion.form>
+            )}
+          </AnimatePresence>
+
+          {/* Reviews list */}
+          {ratingsData.ratings.length === 0 ? (
+            <div className="text-center py-12 text-gray-400">
+              <FaStar className="text-4xl mx-auto mb-3 text-gray-200" />
+              <p>No reviews yet. Be the first to share your experience!</p>
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 gap-5">
+              {ratingsData.ratings.map(r => (
+                <div key={r._id} className="bg-white rounded-2xl shadow p-5 border border-gray-100">
+                  <div className="flex items-start gap-3">
+                    <img
+                      src={r.avatar || 'https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png'}
+                      alt={r.username}
+                      className="w-10 h-10 rounded-full object-cover flex-shrink-0"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold text-gray-800 text-sm truncate">{r.username}</p>
+                        <div className="flex items-center gap-1 flex-shrink-0">
+                          <span className="text-yellow-400 text-sm">{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</span>
+                          <span className="text-xs text-gray-500">{r.rating}/5</span>
+                        </div>
+                      </div>
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        {new Date(r.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="text-gray-700 text-sm mt-3 leading-relaxed">{r.comment}</p>
+                  {(r.cleanliness || r.location || r.valueForMoney) && (
+                    <div className="flex flex-wrap gap-2 mt-3">
+                      {r.cleanliness   && <span className="text-xs bg-blue-50 text-blue-600 px-2 py-0.5 rounded-full">🧹 Cleanliness {r.cleanliness}/5</span>}
+                      {r.location      && <span className="text-xs bg-green-50 text-green-600 px-2 py-0.5 rounded-full">📍 Location {r.location}/5</span>}
+                      {r.valueForMoney && <span className="text-xs bg-orange-50 text-orange-600 px-2 py-0.5 rounded-full">💰 Value {r.valueForMoney}/5</span>}
+                    </div>
+                  )}
+                  {/* Author can delete their own review */}
+                  {currentUser?._id === r.userId && (
+                    <button
+                      onClick={() => handleDeleteRating(params.listingId)}
+                      className="mt-3 flex items-center gap-1 text-xs text-red-400 hover:text-red-600 transition"
+                    >
+                      <FiTrash2 /> Delete my review
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
+
+      {/* Property-context chatbot — replaces global one on this page */}
+      <Chatbot propertyContext={listing} />
     </div>
   );
 }

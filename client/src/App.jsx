@@ -101,6 +101,8 @@ import MyTrips from './pages/Mytrips';
 import Blog from './pages/Blog';
 import BlogPost from './pages/Blogpost';
 import CreateBlog from './pages/Createblog';
+import PropertyDocs from './pages/PropertyDocs';
+import Chatbot from './components/Chatbot';
 
 export default function App() {
   return (
@@ -120,15 +122,18 @@ export default function App() {
           <Route path='/blog/:slug'         element={<BlogPost />} />
 
           <Route element={<PrivateRoute />}>
-            <Route path='/profile'                   element={<Profile />} />
-            <Route path='/create-listing'            element={<CreateListing />} />
-            <Route path='/update-listing/:listingId' element={<UpdateListing />} />
-            <Route path='/dashboard'                 element={<AdminDashboard />} />
-            <Route path='/my-trips'                  element={<MyTrips />} />
-            <Route path='/blog/create'               element={<CreateBlog />} />
-            <Route path='/blog/edit/:id'             element={<CreateBlog />} />
+            <Route path='/profile'                        element={<Profile />} />
+            <Route path='/create-listing'                 element={<CreateListing />} />
+            <Route path='/update-listing/:listingId'      element={<UpdateListing />} />
+            <Route path='/dashboard'                      element={<AdminDashboard />} />
+            <Route path='/my-trips'                       element={<MyTrips />} />
+            <Route path='/blog/create'                    element={<CreateBlog />} />
+            <Route path='/blog/edit/:id'                  element={<CreateBlog />} />
+            <Route path='/property-docs/:listingId'       element={<PropertyDocs />} />
           </Route>
         </Routes>
+        {/* Global floating chatbot — no property context on non-listing pages */}
+        <Chatbot />
       </div>
     </BrowserRouter>
   );

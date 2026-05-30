@@ -29,7 +29,7 @@ import express from 'express';
 import {
   createListing, deleteListing, updateListing, getListing,
   getListings, getRecommendations, getBudgetOptions, getOfflineData,
-  getListingsAdmin, setAccuracyScore,
+  getListingsAdmin, setAccuracyScore, suggestPrice,
 } from '../controllers/listing.controller.js';
 import { verifyToken, verifyManager } from '../utils/verifyUser.js';
 
@@ -43,6 +43,7 @@ router.get('/get',                             getListings);
 router.get('/recommendations',                 getRecommendations);
 router.get('/budget-options',                  getBudgetOptions);
 router.get('/offline/:id',                     getOfflineData);
+router.post('/suggest-price',   verifyToken,   suggestPrice);
 
 // Admin / Manager
 router.get('/admin/all',                verifyManager, getListingsAdmin);

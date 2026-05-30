@@ -737,6 +737,47 @@ export default function CreateListing() {
   const [successMsg, setSuccessMsg]     = useState('');
   const [activeSection, setActiveSection] = useState('images');
 
+  // ── AI price suggestion ───────────────────────────────────────────────────────
+  const [priceLoading, setPriceLoading] = useState(false);
+  const [priceSuggestion, setPriceSug]  = useState(null);
+
+  const fetchPriceSuggestion = async () => {
+    setPriceLoading(true); setPriceSug(null);
+    try {
+      const res = await fetch('/api/listing/suggest-price', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subType:          formData.subType,
+          bedrooms:         formData.bedrooms,
+          bathrooms:        formData.bathrooms,
+          budgetCategory:   formData.budgetCategory,
+          nearGanga:        formData.nearGanga,
+          nearTemple:       formData.nearTemple,
+          pureVegetarian:   formData.pureVegetarian,
+          furnished:        formData.furnished,
+          distanceFromGhat: formData.distanceFromGhat || null,
+          type:             formData.type,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) setPriceSug(data);
+    } catch { /* ignore */ }
+    finally  { setPriceLoading(false); }
+  };
+
+  const applyPriceSuggestion = () => {
+    if (!priceSuggestion) return;
+    setFormData(p => ({
+      ...p,
+      regularPrice:    priceSuggestion.suggestedRegularPrice,
+      pricePerNight:   priceSuggestion.suggestedPricePerNight,
+      weeklyDiscount:  priceSuggestion.weeklyDiscount,
+      monthlyDiscount: priceSuggestion.monthlyDiscount,
+    }));
+    setPriceSug(null);
+  };
+
   // ── image upload ─────────────────────────────────────────────────────────────
   const handleImageSubmit = () => {
     if (!files.length || files.length + formData.imageUrls.length > 6)
@@ -789,6 +830,8 @@ export default function CreateListing() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.imageUrls.length) return setError('Upload at least one image');
+    if (!formData.registrationNumber?.trim())
+      return setError('Government registration / permit number is required to list a property');
     if (+formData.regularPrice < +formData.discountPrice)
       return setError('Discount price must be less than regular price');
     setLoading(true); setError('');
@@ -981,9 +1024,9 @@ export default function CreateListing() {
               </div>
               <div><label className="block text-sm font-medium text-gray-700 mb-2">Distance from nearest Ghat (km)</label>
                 <input type="number" id="distanceFromGhat" min="0" step="0.1" value={formData.distanceFromGhat} onChange={handleChange} className={inputCls} placeholder="e.g. 0.5" /></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-2">Govt. Registration / Permit Number</label>
+              <div><label className="block text-sm font-medium text-gray-700 mb-2">Govt. Registration / Permit Number <span className="text-red-500">*</span></label>
                 <div className="relative"><FaShieldAlt className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                  <input type="text" id="registrationNumber" value={formData.registrationNumber} onChange={handleChange} className={`${inputCls} pl-10`} placeholder="Authority registration number" /></div></div>
+                  <input type="text" id="registrationNumber" required value={formData.registrationNumber} onChange={handleChange} className={`${inputCls} pl-10`} placeholder="Authority registration number (required)" /></div></div>
               <Toggle id="authorityVerified" label="Authority Verified Listing" icon={MdVerified} checked={formData.authorityVerified} />
             </motion.div>
           )}
@@ -1076,6 +1119,60 @@ export default function CreateListing() {
                   {+formData.monthlyDiscount > 0 && <div className="flex justify-between"><span>30+ days ({formData.monthlyDiscount}% off)</span><span>₹{Math.round(+formData.regularPrice * (1 - formData.monthlyDiscount / 100)).toLocaleString('en-IN')}</span></div>}
                 </div>
               )}
+
+              {/* AI Price Suggestion */}
+              <div className="border border-orange-200 rounded-2xl p-5 bg-orange-50">
+                <h3 className="font-semibold text-gray-800 mb-2 flex items-center gap-2">
+                  🤖 AI Price Suggestion
+                </h3>
+                <p className="text-xs text-gray-500 mb-3">
+                  Analyse comparable listings and get a data-driven price recommendation for your property.
+                </p>
+                <button
+                  type="button"
+                  onClick={fetchPriceSuggestion}
+                  disabled={priceLoading}
+                  className="w-full py-2.5 rounded-xl bg-orange-500 text-white font-semibold text-sm hover:bg-orange-600 transition disabled:opacity-50 flex items-center justify-center gap-2"
+                >
+                  {priceLoading ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />Analysing…</> : '✨ Suggest Price'}
+                </button>
+
+                <AnimatePresence>
+                  {priceSuggestion && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0 }}
+                      className="mt-4 bg-white rounded-xl p-4 border border-orange-200 space-y-2"
+                    >
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Suggested Monthly Price</span>
+                        <span className="font-bold text-orange-600">₹{priceSuggestion.suggestedRegularPrice?.toLocaleString('en-IN')}</span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Suggested / Night</span>
+                        <span className="font-semibold text-gray-800">₹{priceSuggestion.suggestedPricePerNight?.toLocaleString('en-IN')}</span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Weekly Discount</span>
+                        <span className="text-green-600 font-semibold">{priceSuggestion.weeklyDiscount}%</span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Monthly Discount</span>
+                        <span className="text-green-600 font-semibold">{priceSuggestion.monthlyDiscount}%</span>
+                      </div>
+                      <p className="text-xs text-gray-400 pt-1 border-t border-gray-100">{priceSuggestion.explanation}</p>
+                      <button
+                        type="button"
+                        onClick={applyPriceSuggestion}
+                        className="w-full mt-2 py-2 rounded-xl bg-green-500 text-white font-semibold text-sm hover:bg-green-600 transition"
+                      >
+                        ✅ Apply This Price
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             </motion.div>
           )}
 

@@ -139,8 +139,13 @@ const listingSchema = new mongoose.Schema(
     offlineMapData: { type: String, default: null },
 
     // ── AUTHORITY / CENTRALIZED CONTROL ──────────────────────────────────────
-    authorityVerified:  { type: Boolean, default: false },
-    registrationNumber: { type: String,  default: null  },
+    authorityVerified: { type: Boolean, default: false },
+    // Every listed property MUST carry a govt registration / permit number
+    registrationNumber: {
+      type:     String,
+      required: [true, 'Government registration / permit number is required'],
+      trim:     true,
+    },
     availabilityStatus: {
       type: String,
       enum: ['available', 'limited', 'booked'],
@@ -149,8 +154,12 @@ const listingSchema = new mongoose.Schema(
 
     // ── PERSONALISATION ───────────────────────────────────────────────────────
     tags:         { type: [String], default: [] },
-    viewCount:    { type: Number, default: 0 },
-    bookingCount: { type: Number, default: 0 },
+    viewCount:    { type: Number,   default: 0 },
+    bookingCount: { type: Number,   default: 0 },
+
+    // ── RATINGS (auto-synced by rating controller) ────────────────────────────
+    avgRating:   { type: Number, default: 0, min: 0, max: 5 },
+    ratingCount: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
